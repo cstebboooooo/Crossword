@@ -4,15 +4,16 @@
 <meta name="claude:search" content="A shared crossword puzzle that two people solve together at different times. Letters save automatically, each person’s entries show in their own color, and words can be checked.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
-:root{--bg:#e9eef6;--ink:#17213a;--cell:#fff;--word:#cfe0ff;--cur:#ffd84d;--me:#1747b5;--them:#b4235a;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10182a;--ink:#e8edf8;--cell:#1d2942;--word:#2c4270;--cur:#715c00;--me:#8fb4ff;--them:#ff94ba}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#10182a;--ink:#e8edf8;--cell:#1d2942;--word:#2c4270;--cur:#715c00;--me:#8fb4ff;--them:#ff94ba}
+:root{--bg:#e9eef6;--ink:#17213a;--cell:#fff;--shade:#d3d6dc;--word:#cfe0ff;--cur:#ffd84d;--me:#1747b5;--them:#b4235a;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10182a;--ink:#e8edf8;--cell:#1d2942;--shade:#3d4658;--word:#2c4270;--cur:#715c00;--me:#8fb4ff;--them:#ff94ba}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10182a;--ink:#e8edf8;--cell:#1d2942;--shade:#3d4658;--word:#2c4270;--cur:#715c00;--me:#8fb4ff;--them:#ff94ba}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
 main{max-width:34rem;margin:auto;padding:12px}
 h1{font:700 1.6rem Georgia,serif;margin:0 0 4px}
-#grid{display:grid;grid-template-columns:repeat(13,1fr);gap:2px;margin:10px 0}
-.s{aspect-ratio:1;position:relative;border:0;padding:0;background:var(--cell);color:var(--me);font:700 clamp(14px,4.5vw,22px) system-ui;border-radius:2px}
-.s small{position:absolute;top:0;left:2px;font-size:9px;color:var(--ink)}
+#grid{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:calc(18px/var(--n));margin:10px 0}
+.s{aspect-ratio:1;position:relative;border:0;padding:0;background:var(--cell);color:var(--me);font:700 calc(min(100vw,34rem)/var(--n)*.55) system-ui;min-width:0;overflow:hidden;line-height:1;border-radius:2px}
+.s small{position:absolute;top:0;left:2px;font-size:clamp(6px,calc(min(100vw,34rem)/var(--n)*.27),10px);font-weight:400;color:var(--ink)}
+.shade{background:var(--shade)}.x{background:var(--ink)}#by a{color:inherit}#by{font-size:.85rem;opacity:.8}
 .them{color:var(--them)}.word{background:var(--word)}.cur{background:var(--cur)}.bad{text-decoration:line-through 2px}
 #clue{position:sticky;bottom:env(safe-area-inset-bottom,0);background:var(--ink);color:var(--bg);padding:10px;border-radius:6px;min-height:2.8em}
 button{font:inherit;cursor:pointer}
@@ -20,25 +21,41 @@ button{font:inherit;cursor:pointer}
 li{list-style:none;cursor:pointer;padding:3px 0}ul{padding:0}.done{opacity:.45}
 #in{position:fixed;opacity:0;top:50%;left:0;width:1px;height:1px;font-size:16px}
 </style>
-<main><h1>Crossword for two</h1><div id="status">Connecting…</div>
+<main><h1>Crossword for two</h1><label>Puzzle <select id="pick" style="font:inherit;padding:6px;margin:4px 0;max-width:80%"></select></label><div id="by"></div><div id="status">Connecting…</div>
 <div id="grid"></div><div id="clue">Tap a square to start.</div>
 <button class="b" id="check">Check word</button><button class="b" id="share">Copy link for friend</button>
 <h3>Across</h3><ul id="A"></ul><h3>Down</h3><ul id="D"></ul></main>
 <input id="in" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="Type a letter">
+<script src="themed.js"></script>
+<script src="puzzles.js"></script>
 <script>
-const P=[{"a": "LIGHTHOUSE", "r": 0, "c": 0, "d": 0, "n": 1, "q": "Beacon that warns ships"}, {"a": "HONEY", "r": 0, "c": 5, "d": 1, "n": 2, "q": "Sweet work of bees"}, {"a": "UMBRELLA", "r": 0, "c": 7, "d": 1, "n": 3, "q": "It opens when the sky does"}, {"a": "HARBOR", "r": 0, "c": 12, "d": 1, "n": 4, "q": "Safe place to dock"}, {"a": "BUTTER", "r": 2, "c": 7, "d": 0, "n": 5, "q": "Toast topper"}, {"a": "MAPLE", "r": 3, "c": 1, "d": 0, "n": 6, "q": "Syrup tree"}, {"a": "PIANO", "r": 3, "c": 3, "d": 1, "n": 7, "q": "It has 88 keys"}, {"a": "PINEAPPLE", "r": 4, "c": 10, "d": 1, "n": 8, "q": "Spiky tropical fruit"}, {"a": "TEA", "r": 5, "c": 1, "d": 0, "n": 9, "q": "Drink that steeps"}, {"a": "VOLCANO", "r": 6, "c": 5, "d": 0, "n": 10, "q": "Mountain that blows its top"}, {"a": "ISLAND", "r": 7, "c": 12, "d": 1, "n": 11, "q": "Land with water all around"}, {"a": "NOVEL", "r": 8, "c": 0, "d": 1, "n": 12, "q": "Book-length fiction"}, {"a": "TIGER", "r": 8, "c": 5, "d": 1, "n": 13, "q": "Striped big cat"}, {"a": "ORBIT", "r": 8, "c": 8, "d": 1, "n": 14, "q": "The moon's path around Earth"}, {"a": "OWL", "r": 9, "c": 0, "d": 0, "n": 15, "q": "Night bird that hoots"}, {"a": "RIVER", "r": 9, "c": 4, "d": 0, "n": 16, "q": "The Nile, for one"}, {"a": "VIOLIN", "r": 11, "c": 7, "d": 0, "n": 17, "q": "Stradivarius, for one"}, {"a": "LANTERN", "r": 12, "c": 0, "d": 0, "n": 18, "q": "Portable light with a handle"}],$=id=>document.getElementById(id),C={},V={},Q={},pend={};
+// A puzzle's id is part of every shared link and saved room, so ids never change. 0-5 are the themed grids.
+const BOOKS=PUZZLES.map(p=>({...p,h:p.rows.length,w:p.rows[0].length,words:fromRows(p)})),ALL=[...BOOKS,...THEMED.map(([title,words],id)=>({id,title,words,w:13,h:13}))];
+function fromRows(p){
+ const at=(r,c)=>(p.rows[r]||'')[c]||'.',o=[];let n=0;
+ for(let r=0;r<p.rows.length;r++)for(let c=0;c<p.rows[0].length;c++){
+  if(at(r,c)=='.')continue;
+  const a=at(r,c-1)=='.'&&at(r,c+1)!='.',d=at(r-1,c)=='.'&&at(r+1,c)!='.';if(!a&&!d)continue;n++;
+  for(const v of [0,1])if(v?d:a){let s='';for(let j=0,x;(x=v?at(r+j,c):at(r,c+j))!='.';j++)s+=x;o.push({a:s,r,c,d:v,n,q:(v?p.down:p.across)[n]})}
+ }
+ return o.sort((x,y)=>x.d-y.d||x.n-y.n);
+}
+const [,HR,HN]=location.hash.match(/^#([a-z0-9]{8,20})(?:\.(\d+))?$/)||[];
+// Links made before there was a picker have no number and mean puzzle 0. New visitors get the first full puzzle.
+const Z=ALL.find(p=>p.id==(HR?HN||0:ALL[0].id))||ALL[0],N=Z.id,P=Z.words,$=id=>document.getElementById(id),C={},V={},Q={},pend={};
 let me;try{me=localStorage.getItem('me')}catch(e){}
 if(!me){me=Math.random().toString(36).slice(2);try{localStorage.setItem('me',me)}catch(e){}}
 let w=P[0],i=0,out={};
-let room=location.hash.slice(1);
-if(!/^[a-z0-9]{8,20}$/.test(room)){room=(Math.random().toString(36).slice(2)+'00000000').slice(0,10);history.replaceState(0,'','#'+room)}
+const room=HR||(Math.random().toString(36).slice(2)+'00000000').slice(0,10),link=n=>'#'+room+(n?'.'+n:'');
+history.replaceState(0,'',link(N));
 addEventListener('hashchange',()=>location.reload());
 const keys=p=>[...p.a].map((_,j)=>(p.r+(p.d?j:0))+'_'+(p.c+(p.d?0:j)));
-for(let r=0;r<13;r++)for(let c=0;c<13;c++){
+$('grid').style.setProperty('--n',Z.w);
+for(let r=0;r<Z.h;r++)for(let c=0;c<Z.w;c++){
  const k=r+'_'+c,ws=P.filter(p=>keys(p).includes(k));
  const e=document.createElement(ws.length?'button':'div');$('grid').append(e);
- if(!ws.length)continue;
- e.className='s';const s=P.find(p=>p.r==r&&p.c==c);
+ if(!ws.length){if(Z.rows)e.className='x';continue}
+ e.className='s'+(Z.shade?.includes(k)?' shade':'');const s=P.find(p=>p.r==r&&p.c==c);
  e.innerHTML=(s?'<small>'+s.n+'</small>':'')+'<span></span>';C[k]=e;
  e.onclick=()=>{const cur=keys(w)[i]==k;w=(cur?ws.find(p=>p!=w):ws.find(p=>p.d==w.d))||ws[0];i=keys(w).indexOf(k);focus()};
 }
@@ -63,10 +80,19 @@ $('in').onkeydown=e=>{const m={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}
  if(e.key=='Enter'){w=P[(P.indexOf(w)+1)%P.length];i=0;draw()}};
 $('check').onclick=()=>{keys(w).forEach((k,j)=>C[k].classList.toggle('bad',!!V[k]?.ch&&V[k].ch!=w.a[j]))};
 draw();
+for(const [label,list] of [['Full puzzles',BOOKS],['Themed word grids',ALL.filter(p=>!p.rows)]])if(list.length){
+ const g=document.createElement('optgroup');g.label=label;$('pick').append(g);
+ for(const p of list)g.append(new Option(p.title+(p.rows?' ('+p.w+'×'+p.h+')':''),p.id,false,p==Z));
+}
+$('pick').onchange=e=>{location.hash=link(+e.target.value)};
+if(Z.source){
+ const a=(t,u)=>{const e=document.createElement('a');e.textContent=t;e.href=u;e.target='_blank';e.rel='noopener';return e};
+ $('by').append('By '+Z.author+'. ',a('Original puzzle',Z.source),'. '+Z.copyright.replace(/\.? *CC BY 4\.0 License\.?/,'')+', ',a('CC BY 4.0','https://creativecommons.org/licenses/by/4.0/'),'. Converted for this site.');
+}
 let busy=false,again=false;
 async function sync(){
  if(busy){again=true;return}busy=true;
- const url='/api/cells?room='+room;
+ const url='/api/cells?room='+(N?room.slice(0,16)+'p'+N:room);
  try{
   for(let k;(k=Object.keys(out)[0]);){
    const sent=out[k];
