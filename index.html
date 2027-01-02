@@ -1,114 +1,42 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
 <title>Crossword for two</title>
 <meta name="claude:search" content="A shared crossword puzzle that two people solve together at different times. Letters save automatically, each person’s entries show in their own color, and words can be checked.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<style>
-:root{--bg:#e9eef6;--ink:#17213a;--cell:#fff;--shade:#d3d6dc;--word:#cfe0ff;--cur:#ffd84d;--me:#1747b5;--them:#b4235a;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10182a;--ink:#e8edf8;--cell:#1d2942;--shade:#3d4658;--word:#2c4270;--cur:#715c00;--me:#8fb4ff;--them:#ff94ba}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#10182a;--ink:#e8edf8;--cell:#1d2942;--shade:#3d4658;--word:#2c4270;--cur:#715c00;--me:#8fb4ff;--them:#ff94ba}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
-main{max-width:34rem;margin:auto;padding:12px}
-h1{font:700 1.6rem Georgia,serif;margin:0 0 4px}
-#grid{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:calc(18px/var(--n));margin:10px 0}
-.s{aspect-ratio:1;position:relative;border:0;padding:0;background:var(--cell);color:var(--me);font:700 calc(min(100vw,34rem)/var(--n)*.55) system-ui;min-width:0;overflow:hidden;line-height:1;border-radius:2px}
-.s small{position:absolute;top:0;left:2px;font-size:clamp(6px,calc(min(100vw,34rem)/var(--n)*.27),10px);font-weight:400;color:var(--ink)}
-.shade{background:var(--shade)}.x{background:var(--ink)}#by a{color:inherit}#by{font-size:.85rem;opacity:.8}
-.them{color:var(--them)}.word{background:var(--word)}.cur{background:var(--cur)}.bad{text-decoration:line-through 2px}
-#clue{position:sticky;bottom:env(safe-area-inset-bottom,0);background:var(--ink);color:var(--bg);padding:10px;border-radius:6px;min-height:2.8em}
-button{font:inherit;cursor:pointer}
-.b{background:none;color:var(--ink);border:1px solid;border-radius:6px;padding:6px 12px;margin:8px 8px 0 0}
-li{list-style:none;cursor:pointer;padding:3px 0}ul{padding:0}.done{opacity:.45}
-#in{position:fixed;opacity:0;top:50%;left:0;width:1px;height:1px;font-size:16px}
-</style>
-<main><h1>Crossword for two</h1><label>Puzzle <select id="pick" style="font:inherit;padding:6px;margin:4px 0;max-width:80%"></select></label><div id="by"></div><div id="status">Connecting…</div>
-<div id="grid"></div><div id="clue">Tap a square to start.</div>
-<button class="b" id="check">Check word</button><button class="b" id="share">Copy link for friend</button>
-<h3>Across</h3><ul id="A"></ul><h3>Down</h3><ul id="D"></ul></main>
-<input id="in" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="Type a letter">
+<link rel="stylesheet" href="style.css">
+<header>
+ <h1>Crossword for two</h1>
+ <select id="pick" aria-label="Puzzle"></select>
+ <span id="author"></span>
+ <span id="timer" title="Your time on this puzzle">0:00</span>
+</header>
+<nav aria-label="Puzzle tools">
+ <button id="list" aria-pressed="false">Clues</button>
+ <details><summary>Check</summary><div><button data-do="check square">Square</button><button data-do="check word">Word</button><button data-do="check puzzle">Puzzle</button></div></details>
+ <details><summary>Reveal</summary><div><button data-do="reveal square">Square</button><button data-do="reveal word">Word</button><button data-do="reveal puzzle">Puzzle</button></div></details>
+ <details><summary>Clear</summary><div><button data-do="clear word">Word</button><button data-do="clear puzzle">Puzzle</button></div></details>
+ <button id="share">Share</button>
+ <button id="help" aria-label="How to play">?</button>
+ <span id="key"><b class="me">You</b> <b class="them">Friend</b></span>
+ <span id="status" role="status">Connecting…</span>
+</nav>
+<main>
+ <section id="board">
+  <div id="bar"><button id="prev" aria-label="Previous clue">‹</button><button id="clue" title="Switch between Across and Down"><b id="num"></b><span id="text"></span></button><button id="next" aria-label="Next clue">›</button></div>
+  <div id="stage"><div id="grid" tabindex="0" role="application" aria-label="Crossword grid. Type letters, move with the arrow keys, Tab for the next clue, Escape to leave the grid."></div></div>
+ </section>
+ <section id="lists">
+  <div><h2>Across</h2><ol id="A"></ol></div>
+  <div><h2>Down</h2><ol id="D"></ol></div>
+  <p id="by"></p>
+ </section>
+</main>
+<div id="keys" aria-label="Keyboard" role="group"></div>
+<div id="toast" role="status"></div>
+<div id="say" aria-live="polite"></div>
+<dialog id="dlg" aria-labelledby="dt"><h2 id="dt"></h2><div id="db"></div><form method="dialog"></form></dialog>
 <script src="themed.js"></script>
 <script src="puzzles.js"></script>
-<script>
-// A puzzle's id is part of every shared link and saved room, so ids never change. 0-5 are the themed grids.
-const BOOKS=PUZZLES.map(p=>({...p,h:p.rows.length,w:p.rows[0].length,words:fromRows(p)})),ALL=[...BOOKS,...THEMED.map(([title,words],id)=>({id,title,words,w:13,h:13}))];
-function fromRows(p){
- const at=(r,c)=>(p.rows[r]||'')[c]||'.',o=[];let n=0;
- for(let r=0;r<p.rows.length;r++)for(let c=0;c<p.rows[0].length;c++){
-  if(at(r,c)=='.')continue;
-  const a=at(r,c-1)=='.'&&at(r,c+1)!='.',d=at(r-1,c)=='.'&&at(r+1,c)!='.';if(!a&&!d)continue;n++;
-  for(const v of [0,1])if(v?d:a){let s='';for(let j=0,x;(x=v?at(r+j,c):at(r,c+j))!='.';j++)s+=x;o.push({a:s,r,c,d:v,n,q:(v?p.down:p.across)[n]})}
- }
- return o.sort((x,y)=>x.d-y.d||x.n-y.n);
-}
-const [,HR,HN]=location.hash.match(/^#([a-z0-9]{8,20})(?:\.(\d+))?$/)||[];
-// Links made before there was a picker have no number and mean puzzle 0. New visitors get the first full puzzle.
-const Z=ALL.find(p=>p.id==(HR?HN||0:ALL[0].id))||ALL[0],N=Z.id,P=Z.words,$=id=>document.getElementById(id),C={},V={},Q={},pend={};
-let me;try{me=localStorage.getItem('me')}catch(e){}
-if(!me){me=Math.random().toString(36).slice(2);try{localStorage.setItem('me',me)}catch(e){}}
-let w=P[0],i=0,out={};
-const room=HR||(Math.random().toString(36).slice(2)+'00000000').slice(0,10),link=n=>'#'+room+(n?'.'+n:'');
-history.replaceState(0,'',link(N));
-addEventListener('hashchange',()=>location.reload());
-const keys=p=>[...p.a].map((_,j)=>(p.r+(p.d?j:0))+'_'+(p.c+(p.d?0:j)));
-$('grid').style.setProperty('--n',Z.w);
-for(let r=0;r<Z.h;r++)for(let c=0;c<Z.w;c++){
- const k=r+'_'+c,ws=P.filter(p=>keys(p).includes(k));
- const e=document.createElement(ws.length?'button':'div');$('grid').append(e);
- if(!ws.length){if(Z.rows)e.className='x';continue}
- e.className='s'+(Z.shade?.includes(k)?' shade':'');const s=P.find(p=>p.r==r&&p.c==c);
- e.innerHTML=(s?'<small>'+s.n+'</small>':'')+'<span></span>';C[k]=e;
- e.onclick=()=>{const cur=keys(w)[i]==k;w=(cur?ws.find(p=>p!=w):ws.find(p=>p.d==w.d))||ws[0];i=keys(w).indexOf(k);focus()};
-}
-for(const p of P){const l=document.createElement('li');l.textContent=p.n+'. '+p.q+' ('+p.a.length+')';$(p.d?'D':'A').append(l);p.li=l;l.onclick=()=>{w=p;i=Math.max(0,keys(p).findIndex(k=>!V[k]?.ch));focus();$('grid').scrollIntoView()}}
-function focus(){const f=$('in');f.value=' ';f.focus({preventScroll:true});draw()}
-function draw(){
- const ks=keys(w);
- for(const k in C){const e=C[k],v=V[k]||{};e.lastChild.textContent=v.ch||'';
-  e.classList.toggle('them',!!v.ch&&v.by!=me);e.classList.toggle('word',ks.includes(k));e.classList.toggle('cur',ks[i]==k)}
- let full=0;for(const p of P){const d=keys(p).every(k=>V[k]?.ch);p.li.classList.toggle('done',d)}
- const solved=P.every(p=>keys(p).every((k,j)=>V[k]?.ch==p.a[j]));
- $('clue').textContent=solved?'Solved! Nice teamwork.':w.n+(w.d?' Down: ':' Across: ')+w.q+' ('+w.a.length+')';
-}
-function put(k,ch){
- V[k]={ch,by:me};C[k].classList.remove('bad');
- out[k]={k,ch,by:me};sync();
-}
-function type(ch){put(keys(w)[i],ch);if(i<w.a.length-1)i++;draw()}
-function back(){let k=keys(w)[i];if(!V[k]?.ch&&i>0)k=keys(w)[--i];put(k,'');draw()}
-$('in').oninput=e=>{const v=e.target.value;if(!v)back();else{const ch=v.slice(-1).toUpperCase();if(/[A-Z]/.test(ch))type(ch)}e.target.value=' '};
-$('in').onkeydown=e=>{const m={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key];if(m){i=Math.min(w.a.length-1,Math.max(0,i+m));draw();e.preventDefault()}
- if(e.key=='Enter'){w=P[(P.indexOf(w)+1)%P.length];i=0;draw()}};
-$('check').onclick=()=>{keys(w).forEach((k,j)=>C[k].classList.toggle('bad',!!V[k]?.ch&&V[k].ch!=w.a[j]))};
-draw();
-for(const [label,list] of [['Full puzzles',BOOKS],['Themed word grids',ALL.filter(p=>!p.rows)]])if(list.length){
- const g=document.createElement('optgroup');g.label=label;$('pick').append(g);
- for(const p of list)g.append(new Option(p.title+(p.rows?' ('+p.w+'×'+p.h+')':''),p.id,false,p==Z));
-}
-$('pick').onchange=e=>{location.hash=link(+e.target.value)};
-if(Z.source){
- const a=(t,u)=>{const e=document.createElement('a');e.textContent=t;e.href=u;e.target='_blank';e.rel='noopener';return e};
- $('by').append('By '+Z.author+'. ',a('Original puzzle',Z.source),'. '+Z.copyright.replace(/\.? *CC BY 4\.0 License\.?/,'')+', ',a('CC BY 4.0','https://creativecommons.org/licenses/by/4.0/'),'. Converted for this site.');
-}
-let busy=false,again=false;
-async function sync(){
- if(busy){again=true;return}busy=true;
- const url='/api/cells?room='+(N?room.slice(0,16)+'p'+N:room);
- try{
-  for(let k;(k=Object.keys(out)[0]);){
-   const sent=out[k];
-   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sent),signal:AbortSignal.timeout(8000)});
-   if(!r.ok)throw 0;if(out[k]==sent)delete out[k];
-  }
-  const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw 0;
-  const all=await r.json();
-  for(const k in all)if(C[k]&&!out[k])V[k]=all[k];
-  $('status').textContent='Saved. Your letters are blue, your friend’s are pink.';draw();
- }catch(e){$('status').textContent='Can’t reach the server. Retrying, so keep this page open.'}
- busy=false;if(again){again=false;sync()}
-}
-setInterval(()=>{if(!document.hidden)sync()},3000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-addEventListener('beforeunload',e=>{if(Object.keys(out).length)e.preventDefault()});
-$('share').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('share').textContent='Link copied'}catch(e){$('status').textContent='Copy the address from your browser’s address bar.'}};
-sync();
-</script>
+<script src="app.js"></script>
+</html>

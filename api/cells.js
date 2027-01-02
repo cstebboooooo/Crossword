@@ -15,10 +15,11 @@ module.exports = async (req, res) => {
   const key = 'xword:' + room;
   try {
     if (req.method === 'POST') {
-      const { k, ch, by } = req.body || {};
-      if (!/^\d{1,2}_\d{1,2}$/.test(k) || !/^[A-Z]?$/.test(ch) || !/^[a-z0-9]{1,20}$/.test(by))
-        return res.status(400).json({ error: 'Bad letter' });
-      await redis('HSET', key, k, JSON.stringify({ ch, by }));
+      // One letter, or a list of them when a word or puzzle is revealed or cleared.
+      const list = Array.isArray(req.body) ? req.body : [req.body || {}];
+      const ok = c => c && /^\d{1,2}_\d{1,2}$/.test(c.k) && /^[A-Z]?$/.test(c.ch) && /^[a-z0-9]{1,20}$/.test(c.by);
+      if (!list.length || list.length > 500 || !list.every(ok)) return res.status(400).json({ error: 'Bad letter' });
+      await redis('HSET', key, ...list.flatMap(({ k, ch, by }) => [k, JSON.stringify({ ch, by })]));
       await redis('EXPIRE', key, 60 * 60 * 24 * 30);
       return res.status(200).json({ ok: true });
     }
