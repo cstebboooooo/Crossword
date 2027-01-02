@@ -24,6 +24,7 @@ addEventListener('hashchange',()=>location.reload());
 const touch=matchMedia('(pointer:coarse)').matches,DIR=['Across','Down'];
 
 let w=P[0],i=0,out={},touched=false,loaded=false,wasSolved=false,listed=null,left=false;
+let friends=[];  // Where other players are right now: {k: square, d: direction}.
 const ch=k=>V[k]?.ch||'',full=p=>p.k.every(ch),solved=()=>P.every(p=>p.k.every((k,j)=>ch(k)==p.a[j]));
 const answer=k=>{const p=W[k][0];return p.a[p.k.indexOf(k)]};
 
@@ -53,7 +54,7 @@ for(let r=0;r<Z.h;r++)for(let c=0;c<Z.w;c++){
 
 // ---- Moving around ------------------------------------------------------------------------------------------
 function focus(){left=false;grid.focus({preventScroll:true})}
-function at(p,j){w=p;i=j;touched=true;draw()}
+function at(p,j){w=p;i=j;touched=true;draw();moved()}
 function go(k,d){const p=W[k].find(p=>p.d==d)||W[k][0];at(p,p.k.indexOf(k))}
 function enter(p){at(p,Math.max(0,p.k.findIndex(k=>!ch(k))))}
 function flip(){const k=w.k[i],o=W[k].find(p=>p!=w);if(o)at(o,o.k.indexOf(k))}
@@ -124,13 +125,16 @@ async function act(what,scope){
 // ---- Drawing ------------------------------------------------------------------------------------------------
 function draw(){
  const here=w.k[i],ref=new Set(w.refs.flatMap(p=>p.k));
+ const theirs=new Set(friends.map(f=>f.k)),word=friends.map(f=>W[f.k].find(p=>p.d==f.d)||W[f.k][0]),near=new Set(word.flatMap(p=>p.k));
+ $('friend').textContent=word.length?'Friend on '+word.map(p=>p.n+DIR[p.d][0]).join(', '):'Friend';
  for(const k in C){
   const e=C[k],v=V[k]||{},t=e.classList,c=v.ch||'';if(e.lastChild.textContent!=c)e.lastChild.textContent=c;
   t.toggle('them',!!c&&v.by!=me&&v.by!=REVEALED);t.toggle('rev',!!c&&v.by==REVEALED);t.toggle('bad',bad.has(k));
   t.toggle('ref',ref.has(k));t.toggle('word',w.k.includes(k));t.toggle('cur',k==here);
+  t.toggle('near',near.has(k));t.toggle('theirs',theirs.has(k));
  }
  const cross=W[here].find(p=>p!=w);
- for(const p of P){const t=p.li.classList;t.toggle('done',full(p));t.toggle('on',p==w);t.toggle('cross',p==cross);t.toggle('ref',w.refs.includes(p))}
+ for(const p of P){const t=p.li.classList;t.toggle('done',full(p));t.toggle('on',p==w);t.toggle('cross',p==cross);t.toggle('ref',w.refs.includes(p));t.toggle('theirs',word.includes(p))}
  const spot=w.n+DIR[w.d]+i;
  if(spot==listed)return;  // Only a move scrolls things, so a friend's letter arriving never does.
  listed=spot;
@@ -190,7 +194,7 @@ document.addEventListener('click',e=>{
 $('share').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);toast('Link copied. Send it to your friend.')}catch(e){toast('Copy the address from your browser’s address bar.')}focus()};
 $('help').onclick=()=>ask('How to play',(touch?'<p>Tap a square to pick it, and tap it again to switch between Across and Down. Tapping the clue does the same. Use ‹ and › to move between clues.</p>':
  '<dl><dt>Arrows</dt><dd>Move, or turn to face that way</dd><dt>Tab</dt><dd>Next unfinished clue</dd><dt>Shift + Tab</dt><dd>Previous unfinished clue</dd><dt>Space</dt><dd>Switch Across and Down</dd><dt>Backspace</dt><dd>Erase and step back</dd><dt>Esc, then Tab</dt><dd>Leave the grid for the page’s buttons</dd></dl>')+
- '<p>Your letters are plain, and your friend’s are <b class="them">pink</b>. Revealed squares have a red corner.</p><p>Letters save as you go. Share the link to solve together.</p>',['Got it']).then(focus);
+ '<p>Your letters are plain, and your friend’s are <b class="them">pink</b>. A pink outline shows the square your friend is on right now. Revealed squares have a red corner.</p><p>Letters save as you go. Share the link to solve together.</p>',['Got it']).then(focus);
 
 for(const [label,list] of [['Full puzzles',BOOKS],['Themed word grids',ALL.filter(p=>!p.rows)]])if(list.length){
  const g=document.createElement('optgroup');g.label=label;$('pick').append(g);
@@ -210,19 +214,27 @@ function tick(by){secs+=by;$('timer').textContent=clock();if(by||!secs)store.set
 setInterval(()=>{if(loaded&&!document.hidden&&!wasSolved&&!$('dlg').open)tick(1)},1000);
 
 // ---- Saving and sharing -------------------------------------------------------------------------------------
-let busy=false,again=false;
+const API='/api/cells?room='+(N?room.slice(0,16)+'p'+N:room);
+// Each player's position is saved when it changes, and every 8 seconds to show they're still here. Anyone not heard
+// from in 20 seconds is treated as gone. While a friend is here we ask for news every second, otherwise every three.
+// After five minutes without a touch or key, a player counts as away, so a forgotten tab doesn't use up the database.
+let busy=false,again=false,asked=0,active=Date.now(),told='',toldAt=0,nudge;
+const away=()=>Date.now()-active>3e5;
+function moved(){active=Date.now();clearTimeout(nudge);nudge=setTimeout(sync,100)}
+for(const t of ['pointerdown','keydown'])addEventListener(t,()=>{active=Date.now()},true);
+async function call(body){
+ const o=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'};
+ const r=await fetch(API,{...o,signal:AbortSignal.timeout(8000)});if(!r.ok)throw 0;return r.json();
+}
 async function sync(){
- if(busy){again=true;return}busy=true;
- const url='/api/cells?room='+(N?room.slice(0,16)+'p'+N:room);
+ if(busy){again=true;return}busy=true;asked=Date.now();
  try{
-  while(Object.keys(out).length){
-   const sent=Object.values(out);
-   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sent),signal:AbortSignal.timeout(8000)});
-   if(!r.ok)throw 0;for(const c of sent)if(out[c.k]==c)delete out[c.k];
-  }
-  const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw 0;
-  const all=await r.json();
+  const sent=Object.values(out),k=w.k[i],spot=k+w.d,tell=!document.hidden&&!away()&&(spot!=told||asked-toldAt>8000);
+  const all=await call(sent.length||tell?{cells:sent,by:me,...tell&&{at:{k,d:w.d}}}:null);
+  if(tell){told=spot;toldAt=asked}
+  for(const c of sent)if(out[c.k]==c)delete out[c.k];
   for(const k in all)if(C[k]&&!out[k]){if(all[k].ch!=ch(k))bad.delete(k);V[k]=all[k]}
+  friends=Object.keys(all).filter(k=>k.startsWith('at_')&&k!='at_'+me&&all[k].age<2e4&&C[all[k].k]).map(k=>all[k]);
   $('status').textContent='Saved';$('status').className='';
   finish(false);
   if(!loaded&&!touched&&!wasSolved)enter(P.find(p=>!full(p))||w);else draw();
@@ -230,7 +242,9 @@ async function sync(){
  }catch(e){$('status').textContent='Can’t reach the server. Retrying, so keep this page open.';$('status').className='err'}
  busy=false;if(again){again=false;sync()}
 }
-setInterval(()=>{if(!document.hidden)sync()},3000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+setInterval(()=>{if(!document.hidden&&Date.now()-asked>=(friends.length&&!away()?1000:3000))sync()},250);
+function leave(){told='';navigator.sendBeacon?.(API,new Blob([JSON.stringify({by:me,at:null})],{type:'application/json'}))}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();else sync()});
+addEventListener('pagehide',leave);
 addEventListener('beforeunload',e=>{if(Object.keys(out).length)e.preventDefault()});
 tick(0);draw();focus();sync();

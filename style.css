@@ -1,11 +1,11 @@
 :root{color-scheme:light dark;
  --bg:#fff;--ink:#121212;--soft:#6b6b6b;--rule:#dcdcdc;--hover:#f3f3f3;
  --cell:#fff;--block:#000;--line:#7b7b7b;--word:#a7d8ff;--cur:#ffda00;--ref:#fff1b0;--shade:#dcdcdc;
- --them:#a81454;--bad:#d9221c;--keys:#e4e6ea;--cap:#fff}
+ --them:#a81454;--near:#e0358026;--bad:#d9221c;--keys:#e4e6ea;--cap:#fff}
 @media(prefers-color-scheme:dark){:root{
  --bg:#121213;--ink:#f2f2f2;--soft:#a3a3a3;--rule:#3a3a3c;--hover:#232325;
  --cell:#2c2c2f;--block:#000;--line:#66666b;--word:#26527a;--cur:#806600;--ref:#4d4424;--shade:#48484d;
- --them:#ff9dc0;--bad:#ff6a61;--keys:#1f1f21;--cap:#4a4a4e}}
+ --them:#ff9dc0;--near:#ff9dc02e;--bad:#ff6a61;--keys:#1f1f21;--cap:#4a4a4e}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background:var(--bg);color:var(--ink);
@@ -55,6 +55,8 @@ main{flex:1;min-height:0;display:flex;gap:28px;width:100%;max-width:1280px;margi
 #grid:not(.full) .s{box-shadow:0 0 0 1px var(--line)}
 .s small{position:absolute;top:4%;left:6%;font-size:max(6.5px,calc(var(--u)*.29));line-height:1;color:var(--ink)}
 .shade{background:var(--shade)}.ref{background:var(--ref)}.word{background:var(--word)}.cur{background:var(--cur)}
+.near{background-image:linear-gradient(var(--near),var(--near))}
+#grid .theirs{box-shadow:inset 0 0 0 max(2px,calc(var(--u)*.08)) var(--them)}
 .bad::before{content:"";position:absolute;inset:0;background:linear-gradient(to top right,#0000 calc(50% - 1px),var(--bad) calc(50% - 1px) calc(50% + 1px),#0000 calc(50% + 1px))}
 .rev::after{content:"";position:absolute;top:0;right:0;border:calc(var(--u)*.13) solid;border-color:var(--bad) var(--bad) #0000 #0000}
 
@@ -68,6 +70,7 @@ li:hover{background:var(--hover)}
 li.done{color:var(--soft)}li.done b{opacity:.75}
 li.cross{border-color:var(--word)}li.ref{background:var(--ref)}
 li.on{background:var(--word);border-color:var(--word);color:var(--ink)}
+li.theirs::after{content:"";flex:none;width:.6em;height:.6em;margin:.35em 0 0 auto;border-radius:50%;background:var(--them)}
 #by{grid-column:1/-1;margin:10px 0 0;font-size:.78rem;color:var(--soft)}#by a{color:inherit}#by:empty{display:none}
 
 #keys{display:none;flex:none;padding:6px 3px;background:var(--keys)}
